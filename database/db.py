@@ -6,13 +6,15 @@ import json
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import aiosqlite
 
 
 class Database:
-    def __init__(self, path: str) -> None:
+    def __init__(self, path: str, timezone: str = "Asia/Almaty") -> None:
         self.path = path
+        self.timezone = ZoneInfo(timezone)
         self.connection: aiosqlite.Connection | None = None
 
     async def initialize(self) -> None:
@@ -61,12 +63,12 @@ class Database:
                VALUES (?, ?, ?, ?)
                ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username,
                full_name=excluded.full_name""",
-            (telegram_id, username, full_name, datetime.now().astimezone().isoformat(timespec="seconds")),
+            (telegram_id, username, full_name, datetime.now(self.timezone).isoformat(timespec="seconds")),
         )
         await self._db().commit()
 
     async def create_order(self, data: dict[str, Any]) -> int:
-        now = datetime.now().astimezone().isoformat(timespec="seconds")
+        now = datetime.now(self.timezone).isoformat(timespec="seconds")
         cursor = await self._db().execute(
             """INSERT INTO orders(customer_id, customer_name, phone, address, cleaning_type,
                area, addons, price, scheduled_at, comment, created_at, updated_at)
@@ -102,7 +104,7 @@ class Database:
     async def set_status(self, order_id: int, status: str) -> bool:
         cursor = await self._db().execute(
             "UPDATE orders SET status=?, updated_at=? WHERE id=?",
-            (status, datetime.now().astimezone().isoformat(timespec="seconds"), order_id),
+            (status, datetime.now(self.timezone).isoformat(timespec="seconds"), order_id),
         )
         await self._db().commit()
         return cursor.rowcount > 0

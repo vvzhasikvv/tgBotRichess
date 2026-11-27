@@ -44,8 +44,7 @@ def _confirm_keyboard() -> InlineKeyboardMarkup:
 def _admin_status_keyboard(order_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✅ Подтвердить", callback_data=f"admin:status:{order_id}:confirmed")],
-        [InlineKeyboardButton(text="🏁 Выполнен", callback_data=f"admin:status:{order_id}:completed"),
-         InlineKeyboardButton(text="❌ Отменить", callback_data=f"admin:status:{order_id}:cancelled")],
+        [InlineKeyboardButton(text="❌ Отменить", callback_data=f"admin:status:{order_id}:cancelled")],
     ])
 
 

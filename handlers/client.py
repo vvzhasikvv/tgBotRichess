@@ -44,7 +44,8 @@ async def faq(callback: CallbackQuery) -> None:
 async def contacts(callback: CallbackQuery) -> None:
     await callback.message.edit_text(
         "<b>Клининговая компания «Ричесс»</b>\nАстана, Казахстан\n"
-        "Телефон: уточните номер у администратора\nГрафик: ежедневно, по предварительной записи.",
+        "Оставьте заявку в боте, и менеджер свяжется с вами для согласования.\n"
+        "Работаем ежедневно, по предварительной записи.",
         reply_markup=main_menu(),
     )
     await callback.answer()
