@@ -243,6 +243,7 @@ async def order_confirm(callback: CallbackQuery, state: FSMContext, db, config, 
     user = callback.from_user
     await db.upsert_customer(user.id, user.username, user.full_name)
     data["customer_id"] = user.id
+    data["scheduled_at"] = f"{data['date']} {data['time']}"
     order_id = await db.create_order(data)
     await state.clear()
     await callback.message.edit_text(

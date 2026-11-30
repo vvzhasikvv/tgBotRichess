@@ -1,6 +1,7 @@
 import html
 
 from aiogram import F, Router
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import CallbackQuery
 
 from keyboards.menu import main_menu
@@ -9,10 +10,18 @@ from services.catalog import ADDONS, CLEANINGS, money
 router = Router(name="client")
 
 
+async def _edit_menu(callback: CallbackQuery, text: str) -> None:
+    try:
+        await callback.message.edit_text(text, reply_markup=main_menu())
+    except TelegramBadRequest as exc:
+        if "message is not modified" not in str(exc).lower():
+            raise
+    await callback.answer()
+
+
 @router.callback_query(F.data == "menu:home")
 async def home(callback: CallbackQuery) -> None:
-    await callback.message.edit_text("Главное меню. Чем можем помочь?", reply_markup=main_menu())
-    await callback.answer()
+    await _edit_menu(callback, "Главное меню. Чем можем помочь?")
 
 
 @router.callback_query(F.data == "menu:services")
@@ -23,32 +32,27 @@ async def services(callback: CallbackQuery) -> None:
     lines.append("\n<b>Дополнительные услуги</b>")
     lines.extend(f"• {item.title} — {money(item.price)}" for item in ADDONS.values())
     lines.append("\nТочная стоимость зависит от площади и состава работ.")
-    await callback.message.edit_text("\n".join(lines), reply_markup=main_menu())
-    await callback.answer()
+    await _edit_menu(callback, "\n".join(lines))
 
 
 @router.callback_query(F.data == "menu:faq")
 async def faq(callback: CallbackQuery) -> None:
-    await callback.message.edit_text(
+    await _edit_menu(callback,
         "<b>Вопросы и ответы</b>\n\n"
         "• Сколько длится уборка? Обычно от 2 до 6 часов, в зависимости от площади и типа уборки.\n"
         "• Что нужно подготовить? Достаточно обеспечить доступ в помещение. Инвентарь и средства привезём.\n"
         "• Можно ли добавить услуги? Да, укажите их при расчёте или оформлении заказа.\n"
         "• Когда заказ подтверждён? Администратор свяжется с вами и подтвердит удобное время.",
-        reply_markup=main_menu(),
     )
-    await callback.answer()
 
 
 @router.callback_query(F.data == "menu:contacts")
 async def contacts(callback: CallbackQuery) -> None:
-    await callback.message.edit_text(
+    await _edit_menu(callback,
         "<b>Клининговая компания «Ричесс»</b>\nАстана, Казахстан\n"
         "Оставьте заявку в боте, и менеджер свяжется с вами для согласования.\n"
         "Работаем ежедневно, по предварительной записи.",
-        reply_markup=main_menu(),
     )
-    await callback.answer()
 
 
 @router.callback_query(F.data == "menu:orders")
@@ -68,5 +72,4 @@ async def my_orders(callback: CallbackQuery, db) -> None:
                 f"{html.escape(order['scheduled_at'])}"
             )
         text = "<b>Ваши последние заказы</b>\n\n" + "\n\n".join(entries)
-    await callback.message.edit_text(text, reply_markup=main_menu())
-    await callback.answer()
+    await _edit_menu(callback, text)
