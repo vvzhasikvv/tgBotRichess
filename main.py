@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-from pathlib import Path
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -20,8 +19,7 @@ async def main() -> None:
         level=getattr(logging, config.log_level, logging.INFO),
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     )
-    Path(config.database_path).parent.mkdir(parents=True, exist_ok=True)
-    db = Database(config.database_path, config.timezone)
+    db = Database(config.database_url, config.timezone)
     await db.initialize()
     bot = Bot(config.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher()

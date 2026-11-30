@@ -1,124 +1,166 @@
-"""Async SQLite repository for customers and cleaning orders."""
+﻿"""Async PostgreSQL repository for customers and cleaning orders."""
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-import aiosqlite
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text, select, func, update
+from sqlalchemy.dialects.postgresql import JSONB, insert
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Customer(Base):
+    __tablename__ = "customers"
+
+    telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    username: Mapped[str | None] = mapped_column(String(255))
+    full_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.telegram_id", ondelete="RESTRICT"), nullable=False, index=True)
+    customer_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    phone: Mapped[str] = mapped_column(String(32), nullable=False)
+    address: Mapped[str] = mapped_column(String(500), nullable=False)
+    cleaning_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    area: Mapped[int] = mapped_column(Integer, nullable=False)
+    addons: Mapped[list[str]] = mapped_column(JSONB, nullable=False, default=list)
+    price: Mapped[int] = mapped_column(Integer, nullable=False)
+    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    comment: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="new", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
 class Database:
-    def __init__(self, path: str, timezone: str = "Asia/Almaty") -> None:
-        self.path = path
+    def __init__(self, database_url: str, timezone: str = "Asia/Almaty") -> None:
         self.timezone = ZoneInfo(timezone)
-        self.connection: aiosqlite.Connection | None = None
+        self.engine: AsyncEngine = create_async_engine(
+            database_url,
+            pool_pre_ping=True,
+            connect_args={"statement_cache_size": 0},
+        )
+        self.sessions = async_sessionmaker(self.engine, class_=AsyncSession, expire_on_commit=False)
 
     async def initialize(self) -> None:
-        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        self.connection = await aiosqlite.connect(self.path)
-        self.connection.row_factory = aiosqlite.Row
-        await self.connection.execute("PRAGMA foreign_keys = ON")
-        await self.connection.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS customers (
-                telegram_id INTEGER PRIMARY KEY,
-                username TEXT,
-                full_name TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            );
-            CREATE TABLE IF NOT EXISTS orders (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                customer_id INTEGER NOT NULL REFERENCES customers(telegram_id),
-                customer_name TEXT NOT NULL,
-                phone TEXT NOT NULL,
-                address TEXT NOT NULL,
-                cleaning_type TEXT NOT NULL,
-                area INTEGER NOT NULL,
-                addons TEXT NOT NULL DEFAULT '[]',
-                price INTEGER NOT NULL,
-                scheduled_at TEXT NOT NULL,
-                comment TEXT NOT NULL DEFAULT '',
-                status TEXT NOT NULL DEFAULT 'new',
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id, id DESC);
-            CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at);
-            """
-        )
-        await self.connection.commit()
-
-    def _db(self) -> aiosqlite.Connection:
-        if self.connection is None:
-            raise RuntimeError("База данных не инициализирована")
-        return self.connection
+        async with self.engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
 
     async def upsert_customer(self, telegram_id: int, username: str | None, full_name: str) -> None:
-        await self._db().execute(
-            """INSERT INTO customers(telegram_id, username, full_name, created_at)
-               VALUES (?, ?, ?, ?)
-               ON CONFLICT(telegram_id) DO UPDATE SET username=excluded.username,
-               full_name=excluded.full_name""",
-            (telegram_id, username, full_name, datetime.now(self.timezone).isoformat(timespec="seconds")),
+        statement = insert(Customer).values(
+            telegram_id=telegram_id,
+            username=username,
+            full_name=full_name,
+            created_at=datetime.now(self.timezone),
         )
-        await self._db().commit()
+        statement = statement.on_conflict_do_update(
+            index_elements=[Customer.telegram_id],
+            set_={"username": statement.excluded.username, "full_name": statement.excluded.full_name},
+        )
+        async with self.sessions() as session, session.begin():
+            await session.execute(statement)
+
+    def _scheduled_datetime(self, value: str | datetime) -> datetime:
+        if isinstance(value, str):
+            value = datetime.strptime(value, "%d.%m.%Y %H:%M")
+        if value.tzinfo is None:
+            return value.replace(tzinfo=self.timezone)
+        return value.astimezone(self.timezone)
 
     async def create_order(self, data: dict[str, Any]) -> int:
-        now = datetime.now(self.timezone).isoformat(timespec="seconds")
-        cursor = await self._db().execute(
-            """INSERT INTO orders(customer_id, customer_name, phone, address, cleaning_type,
-               area, addons, price, scheduled_at, comment, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (data["customer_id"], data["customer_name"], data["phone"], data["address"],
-             data["cleaning_type"], data["area"], json.dumps(data["addons"], ensure_ascii=False),
-             data["price"], data["scheduled_at"], data["comment"], now, now),
+        now = datetime.now(self.timezone)
+        order = Order(
+            customer_id=data["customer_id"],
+            customer_name=data["customer_name"],
+            phone=data["phone"],
+            address=data["address"],
+            cleaning_type=data["cleaning_type"],
+            area=data["area"],
+            addons=data["addons"],
+            price=data["price"],
+            scheduled_at=self._scheduled_datetime(data["scheduled_at"]),
+            comment=data["comment"],
+            status="new",
+            created_at=now,
+            updated_at=now,
         )
-        await self._db().commit()
-        return int(cursor.lastrowid)
+        async with self.sessions() as session, session.begin():
+            session.add(order)
+            await session.flush()
+            return int(order.id)
 
-    @staticmethod
-    def _order(row: aiosqlite.Row) -> dict[str, Any]:
-        result = dict(row)
-        result["addons"] = json.loads(result["addons"])
+    def _order(self, row: Order) -> dict[str, Any]:
+        result = {
+            "id": row.id,
+            "customer_id": row.customer_id,
+            "customer_name": row.customer_name,
+            "phone": row.phone,
+            "address": row.address,
+            "cleaning_type": row.cleaning_type,
+            "area": row.area,
+            "addons": row.addons,
+            "price": row.price,
+            "scheduled_at": row.scheduled_at.astimezone(self.timezone).strftime("%d.%m.%Y %H:%M"),
+            "comment": row.comment,
+            "status": row.status,
+            "created_at": row.created_at,
+            "updated_at": row.updated_at,
+        }
         return result
 
     async def get_order(self, order_id: int) -> dict[str, Any] | None:
-        cursor = await self._db().execute("SELECT * FROM orders WHERE id=?", (order_id,))
-        row = await cursor.fetchone()
-        return self._order(row) if row else None
+        async with self.sessions() as session:
+            row = await session.get(Order, order_id)
+            return self._order(row) if row else None
 
     async def customer_orders(self, customer_id: int, limit: int = 10) -> list[dict[str, Any]]:
-        cursor = await self._db().execute(
-            "SELECT * FROM orders WHERE customer_id=? ORDER BY id DESC LIMIT ?", (customer_id, limit)
-        )
-        return [self._order(row) for row in await cursor.fetchall()]
+        async with self.sessions() as session:
+            result = await session.scalars(
+                select(Order).where(Order.customer_id == customer_id).order_by(Order.id.desc()).limit(limit)
+            )
+            return [self._order(row) for row in result]
 
     async def recent_orders(self, limit: int = 20) -> list[dict[str, Any]]:
-        cursor = await self._db().execute("SELECT * FROM orders ORDER BY id DESC LIMIT ?", (limit,))
-        return [self._order(row) for row in await cursor.fetchall()]
+        async with self.sessions() as session:
+            result = await session.scalars(select(Order).order_by(Order.id.desc()).limit(limit))
+            return [self._order(row) for row in result]
 
     async def set_status(self, order_id: int, status: str) -> bool:
-        cursor = await self._db().execute(
-            "UPDATE orders SET status=?, updated_at=? WHERE id=?",
-            (status, datetime.now(self.timezone).isoformat(timespec="seconds"), order_id),
-        )
-        await self._db().commit()
-        return cursor.rowcount > 0
+        async with self.sessions() as session, session.begin():
+            result = await session.execute(
+                update(Order)
+                .where(Order.id == order_id)
+                .values(status=status, updated_at=datetime.now(self.timezone))
+            )
+            return result.rowcount > 0
 
     async def customer_ids(self) -> list[int]:
-        cursor = await self._db().execute("SELECT telegram_id FROM customers")
-        return [int(row[0]) for row in await cursor.fetchall()]
+        async with self.sessions() as session:
+            result = await session.scalars(select(Customer.telegram_id))
+            return [int(customer_id) for customer_id in result]
 
-    async def counts_since(self, start_iso: str) -> int:
-        cursor = await self._db().execute("SELECT COUNT(*) FROM orders WHERE created_at >= ?", (start_iso,))
-        row = await cursor.fetchone()
-        return int(row[0])
+    async def counts_since(self, start_iso: str | datetime) -> int:
+        if isinstance(start_iso, str):
+            start = datetime.fromisoformat(start_iso)
+        else:
+            start = start_iso
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=self.timezone)
+        async with self.sessions() as session:
+            count = await session.scalar(select(func.count(Order.id)).where(Order.created_at >= start))
+            return int(count or 0)
 
     async def close(self) -> None:
-        if self.connection is not None:
-            await self.connection.close()
-            self.connection = None
+        await self.engine.dispose()
