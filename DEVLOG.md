@@ -40,3 +40,8 @@
 - Описаны настройка Telegram-бота, права администратора, локальный запуск, Docker/VPS и тарифы.
 - Зафиксированы архитектура, переходы статусов и все этапы разработки в этом журнале.
 - Коммит: `docs: document setup, deployment, and development log`.
+
+## 2026-11-30 17:45 +05:00 — совместимость часовых поясов Windows
+
+- Добавлена зависимость `tzdata`, чтобы `ZoneInfo` находил базу `Asia/Almaty` в Windows-окружениях без системной базы IANA.
+- Коммит: `fix: include timezone database for Windows`.
