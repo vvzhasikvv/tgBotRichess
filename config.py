@@ -30,7 +30,10 @@ def load_config() -> Config:
     elif database_url.startswith("postgresql://"):
         database_url = "postgresql+asyncpg://" + database_url.removeprefix("postgresql://")
     elif not database_url.startswith("postgresql+asyncpg://"):
-        raise RuntimeError("DATABASE_URL должен быть PostgreSQL URL (postgresql:// или postgresql+asyncpg://).")
+        raise RuntimeError(
+            "DATABASE_URL должен быть строкой PostgreSQL-подключения из Supabase → Connect "
+            "(начинается с postgresql://), а не HTTPS-адресом проекта."
+        )
     # asyncpg uses `ssl`, whereas Supabase's standard URI commonly uses `sslmode`.
     parts = urlsplit(database_url)
     query = []

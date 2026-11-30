@@ -58,3 +58,9 @@
 - Даты заказов и временные метки хранятся в PostgreSQL как `TIMESTAMPTZ`; отчётные интервалы вычисляются в `Asia/Almaty`.
 - Обновлены зависимости, `.env.example`, Docker-конфигурация и инструкции. Старые записи SQLite автоматически не импортируются.
 - Коммит: `feat: migrate persistence to Supabase PostgreSQL`.
+
+## 2026-12-01 02:29:52 +05:00 — установка asyncio-зависимости SQLAlchemy
+
+- Зафиксирован SQLAlchemy extra `asyncio`, чтобы `greenlet` устанавливался вместе с драйвером async SQLAlchemy.
+- Уточнено сообщение для случая, когда вместо PostgreSQL connection string в `DATABASE_URL` указан HTTPS URL проекта.
+- Коммит: `fix: install SQLAlchemy asyncio dependencies`.
