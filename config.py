@@ -41,6 +41,9 @@ def load_config() -> Config:
         if key in {"pgbouncer", "channel_binding"}:
             continue
         query.append(("ssl" if key == "sslmode" else key, value))
+    if parts.hostname and parts.hostname.endswith((".supabase.co", ".pooler.supabase.com")):
+        if not any(key == "ssl" for key, _ in query):
+            query.append(("ssl", "require"))
     if parts.hostname and parts.hostname.endswith("pooler.supabase.com"):
         if not any(key == "prepared_statement_cache_size" for key, _ in query):
             query.append(("prepared_statement_cache_size", "0"))

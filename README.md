@@ -21,12 +21,12 @@
 BOT_TOKEN=токен_от_BotFather
 ADMIN_CHAT_ID=ваш_числовой_telegram_id
 ADMIN_IDS=ваш_числовой_telegram_id
-DATABASE_URL=postgresql://postgres:your-url-encoded-password@db.your-project-ref.supabase.co:5432/postgres?sslmode=require
+DATABASE_URL=postgresql://postgres.PROJECT_REF:URL_ENCODED_DB_PASSWORD@SESSION_POOLER_HOST:5432/postgres?sslmode=require
 TIMEZONE=Asia/Almaty
 LOG_LEVEL=INFO
 ```
 
-Создайте проект Supabase и возьмите PostgreSQL connection string в разделе **Connect**. Подставьте его вместо примера в `DATABASE_URL`; если в пароле есть спецсимволы, URL-кодируйте их. Бот автоматически создаёт таблицы при первом запуске.
+Создайте проект Supabase и в разделе **Connect** скопируйте строку **Session pooler** (порт 5432). Она подходит для локального запуска из IPv4-сетей. Подставьте её в `DATABASE_URL`; если в пароле есть спецсимволы, URL-кодируйте их. Бот автоматически включает SSL и создаёт таблицы при первом запуске. Прямое подключение `db.<project-ref>.supabase.co` доступно только по IPv6, если для проекта отдельно не включён IPv4.
 
 `ADMIN_CHAT_ID` — личный чат администратора или групповой чат для уведомлений. Для группы добавьте бота в группу и задайте `ADMIN_IDS` через запятую: это числовые ID пользователей, которым разрешены `/orders`, `/stats`, `/broadcast` и кнопки управления статусом. Если `ADMIN_IDS` не заполнен, администратором считается ID из `ADMIN_CHAT_ID` (подходит для личного чата).
 

@@ -64,3 +64,9 @@
 - Зафиксирован SQLAlchemy extra `asyncio`, чтобы `greenlet` устанавливался вместе с драйвером async SQLAlchemy.
 - Уточнено сообщение для случая, когда вместо PostgreSQL connection string в `DATABASE_URL` указан HTTPS URL проекта.
 - Коммит: `fix: install SQLAlchemy asyncio dependencies`.
+
+## 2026-12-01 02:47:25 +05:00 — настройка Supabase Session pooler
+
+- Шаблон `.env.example` и README теперь показывают Session pooler для локальных IPv4-сетей.
+- Для Supabase URL включается SSL; для transaction pooler отключён prepared statement cache.
+- Коммит: `fix: document Supabase pooler connection settings`.
